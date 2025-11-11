@@ -35,17 +35,7 @@ uv tool install pydantic-settings-export
             env_prefix = "APP_"
     ```
 
-2. **Generate Documentation**
-
-    ```bash
-    # Generate all documentation
-    pydantic-settings-export your_app.settings:AppSettings
-
-    # Generate specific formats
-    pydantic-settings-export --generator markdown your_app.settings:AppSettings
-    ```
-
-3. **Configure Output**
+2. **Configure Output**
 
     Create or update your `pyproject.toml`:
 
@@ -60,6 +50,16 @@ uv tool install pydantic-settings-export
 
     [[tool.pydantic_settings_export.generators.dotenv]]
     paths = [".env.example"]
+    ```
+
+3. **Generate Documentation**
+
+    ```bash
+    # Generate all documentation
+    pydantic-settings-export your_app.settings:AppSettings
+
+    # Generate specific formats
+    pydantic-settings-export --generator markdown your_app.settings:AppSettings
     ```
 
 ## Next Steps
