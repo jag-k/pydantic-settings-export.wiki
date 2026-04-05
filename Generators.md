@@ -35,6 +35,19 @@ Generators fall into two categories based on what they output.
 - Always recurse into **all** `child_settings`, regardless of `env_accessible`.
 - Skip `is_env_only=True` fields (synthetic JSON env fields would duplicate child content).
 
+## Common Configuration Fields
+
+Every generator block inherits these fields from `BaseGeneratorSettings`:
+
+| Field             | Type           | Default | Description                                                                      |
+| ----------------- | -------------- | ------- | -------------------------------------------------------------------------------- |
+| `paths`           | `list[Path]`   | `[]`    | Output file paths (relative to `root_dir` or absolute).                          |
+| `enabled`         | `boolean`      | `true`  | Enable or disable this generator block entirely.                                 |
+| `settings`        | `list[string]` | `[]`    | **Override** `default_settings` for this block — only these are exported.        |
+| `extend_settings` | `list[string]` | `[]`    | **Append** to `default_settings` for this block. Ignored when `settings` is set. |
+
+See [Per-Generator Settings](Configuration#per-generator-settings) for full details and examples.
+
 ## Available Generators
 
 ### Markdown Generator _(env generator)_
@@ -121,7 +134,7 @@ The Simple generator creates plain text documentation with basic formatting.
 - Default values
 - Example inclusion
 
-### Configuration
+#### Configuration
 
 ```toml
 [[tool.pydantic_settings_export.generators.simple]]
@@ -132,6 +145,31 @@ paths = [
 
 # The Simple generator has minimal configuration
 enabled = true  # Enable/disable generation
+```
+
+### TOML Generator _(structural)_
+
+The TOML generator creates TOML configuration examples with comments and type information.
+
+**Keyword**: `toml`  
+**Class**: `TomlGenerator` or `pydantic_settings_export.generators.TomlGenerator`
+
+#### Features
+
+- Commented-out default values
+- Type annotations in comments
+- Field descriptions as comments
+- Optional prefix for custom sections (e.g. `pyproject.toml`)
+
+#### Configuration
+
+```toml
+[[tool.pydantic_settings_export.generators.toml]]
+paths = ["config.example.toml"]
+comment_defaults = true  # Comment out fields that have default values
+show_header = true        # Include section header comments
+show_types = true         # Include type annotations in comments
+show_description = true   # Include field descriptions in comments
 ```
 
 ## Best Practices

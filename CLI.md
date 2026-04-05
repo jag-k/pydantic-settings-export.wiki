@@ -5,8 +5,11 @@ The command-line interface for pydantic-settings-export provides a powerful way 
 ## Quick Start
 
 ```bash
-# Basic usage
+# Import a specific class
 pydantic-settings-export your_app.settings:Settings
+
+# Import an entire module (auto-discovers all BaseSettings subclasses)
+pydantic-settings-export your_app.settings
 
 # Multiple generators
 pydantic-settings-export --generator markdown --generator dotenv your_app.settings:Settings
@@ -46,6 +49,7 @@ pydantic-settings-export --help-generators
 # Generators
 --generator [NAME ...], -g [NAME ...]  # Default: all built-in generators
 ```
+
 See [Generators](Generators) for available options.
 
 ## Pre-commit Integration
@@ -109,6 +113,9 @@ pydantic-settings-export \
 pydantic-settings-export \
   app.settings:AppSettings \
   app.auth:AuthSettings
+
+# Import entire modules — all BaseSettings subclasses are discovered automatically
+pydantic-settings-export app.settings app.auth
 ```
 
 ## Troubleshooting
@@ -117,7 +124,7 @@ pydantic-settings-export \
 
 1. **Import Errors**
    - Ensure Python path includes your modules
-   - Check import string format (module:class)
+   - Check import string format: `module:ClassName` for a specific class or bare `module` for auto-discovery
    - Verify file paths are correct
 
 2. **Generator Errors**
@@ -138,7 +145,25 @@ Enable debug logging:
 export PYDANTIC_SETTINGS_EXPORT_DEBUG=1
 pydantic-settings-export ...  # replace ... with your command
 ```
+
 For more debugging tips, see [Troubleshooting](Troubleshooting#debug-mode).
+
+## Runtime Output
+
+At the start of each run the tool prints a summary of the resolved settings:
+
+```text
+Loaded settings (2):
+
+  - my_app.settings:AppSettings
+  - my_app.kafka:KafkaProducerSettings
+
+Generated files (2):
+- docs/AppSettings.md
+- docs/KafkaProducer.md
+```
+
+This reflects the **full flattened list** — module imports are expanded before display.
 
 ## Related Topics
 

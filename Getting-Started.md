@@ -21,46 +21,49 @@ uv tool install pydantic-settings-export
 
 1. **Create Your Settings Model**
 
-    ```python
-    from pydantic import BaseSettings
+   ```python
+   from pydantic import BaseSettings
 
-    class AppSettings(BaseSettings):
-        """Application settings."""
+   class AppSettings(BaseSettings):
+       """Application settings."""
 
-        debug: bool = False
-        api_key: str
-        port: int = 8000
+       debug: bool = False
+       api_key: str
+       port: int = 8000
 
-        class Config:
-            env_prefix = "APP_"
-    ```
+       class Config:
+           env_prefix = "APP_"
+   ```
 
 2. **Configure Output**
 
-    Create or update your `pyproject.toml`:
+   Create or update your `pyproject.toml`:
 
-    ```toml
-    # pyproject.toml
-    [tool.pydantic_settings_export]
-    project_dir = "."
-    default_settings = ["your_app.settings:AppSettings"]
+   ```toml
+   # pyproject.toml
+   [tool.pydantic_settings_export]
+   project_dir = "."
+   default_settings = ["your_app.settings:AppSettings"]
 
-    [[tool.pydantic_settings_export.generators.markdown]]
-    paths = ["docs/settings.md"]
+   [[tool.pydantic_settings_export.generators.markdown]]
+   paths = ["docs/settings.md"]
 
-    [[tool.pydantic_settings_export.generators.dotenv]]
-    paths = [".env.example"]
-    ```
+   [[tool.pydantic_settings_export.generators.dotenv]]
+   paths = [".env.example"]
+   ```
 
 3. **Generate Documentation**
 
-    ```bash
-    # Generate all documentation
-    pydantic-settings-export your_app.settings:AppSettings
+   ```bash
+   # Import a specific class
+   pydantic-settings-export your_app.settings:AppSettings
 
-    # Generate specific formats
-    pydantic-settings-export --generator markdown your_app.settings:AppSettings
-    ```
+   # Import an entire module (auto-discovers all BaseSettings subclasses)
+   pydantic-settings-export your_app.settings
+
+   # Generate specific formats
+   pydantic-settings-export --generator markdown your_app.settings:AppSettings
+   ```
 
 ## Next Steps
 
@@ -73,7 +76,7 @@ uv tool install pydantic-settings-export
 
 1. **Import Errors**
    - Ensure your Python path includes your modules
-   - Check an import string format
+   - Check the import string format: `module:ClassName` for a specific class or bare `module` for auto-discovery
    - Verify file paths
 
 2. **Configuration Issues**
