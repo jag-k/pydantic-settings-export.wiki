@@ -14,9 +14,30 @@ Generators are the core components responsible for creating documentation from y
 
 The generator system is extensible, allowing you to create custom generators for your specific needs.
 
+## Generator Categories
+
+Generators fall into two categories based on what they output.
+
+### Env Generators
+
+`MarkdownGenerator` and `DotEnvGenerator` are **env generators** — they inherit from `AbstractEnvGenerator` and output env-variable-centric documentation. They share common behaviour:
+
+- Use `field.env_names` as the authoritative env var name (pre-computed, without case normalization).
+- Apply case via `apply_env_case()` based on their `to_upper_case` config option and the settings model's `case_sensitive` flag.
+- Skip `child_settings` where `child.env_accessible is False`; instead show the synthetic `is_env_only=True` JSON field in the parent's `fields`.
+
+### Structural Generators _(unofficial term)_
+
+> **Note:** "Structural generator" is an _unofficial_ shorthand — there is no `AbstractStructuredGenerator` base class in the codebase. It simply refers to generators that follow the Python object hierarchy rather than the flat env-var list.
+
+`SimpleGenerator` and `TomlGenerator` (and any future YAML/JSON generators) are structural generators. They:
+
+- Always recurse into **all** `child_settings`, regardless of `env_accessible`.
+- Skip `is_env_only=True` fields (synthetic JSON env fields would duplicate child content).
+
 ## Available Generators
 
-### Markdown Generator
+### Markdown Generator _(env generator)_
 
 The Markdown generator creates formatted documentation with tables and sections.
 
@@ -46,12 +67,13 @@ table_headers = ["Name", "Type", "Default", "Description"]  # Optional headers
 table_only = false     # Generate full documentation with headers
 file_prefix = "# Application Settings\n\n"  # Optional prefix text
 
-# Advanced options
-to_upper_case = true   # Convert field names to uppercase
+# Case options (env generator behaviour)
+to_upper_case = true   # Uppercase env var names in output.
+                       # Ignored when settings model has case_sensitive = true.
 region = false         # Region for content insertion (requires 'regions' extra)
 ```
 
-### DotEnv Generator
+### DotEnv Generator _(env generator)_
 
 The DotEnv generator creates `.env` example files with environment variables.
 
@@ -80,9 +102,11 @@ paths = [
 split_by_group = true   # Group variables by settings class
 add_examples = true     # Include example values
 mode = "all"           # Export mode: "all", "only-optional", or "only-required"
+to_upper_case = true    # Uppercase env var names in output.
+                        # Ignored when settings model has case_sensitive = true.
 ```
 
-### Simple Generator
+### Simple Generator _(structural)_
 
 The Simple generator creates plain text documentation with basic formatting.
 
@@ -128,7 +152,6 @@ enabled = true  # Enable/disable generation
    - Keep formatting consistent
 
 For common issues and solutions, see [Troubleshooting](Troubleshooting).
-
 
 ## Related Topics
 

@@ -38,11 +38,18 @@ The central model that represents parsed settings:
 
 ```python
 class SettingsInfoModel:
-    name: str  # Settings class name
-    docs: str  # Class documentation
-    env_prefix: str  # Environment variable prefix
-    fields: list[FieldInfoModel]  # Settings fields
-    child_settings: list[SettingsInfoModel]  # Nested settings
+    name: str              # Settings class name
+    docs: str              # Class documentation
+    env_prefix: str        # Accumulated env prefix, raw (e.g. "APP_db__").
+                           # Case normalization is applied by generators, not stored here.
+    field_name: str        # Python field name in the parent model (empty for root)
+    fields: list[FieldInfoModel]          # Direct fields of this model
+    child_settings: list[SettingsInfoModel]  # Nested sub-models (always present)
+    env_accessible: bool   # False when no env_nested_delimiter is set for this child.
+                           # Env generators skip expanding it; structural generators ignore this.
+    case_sensitive: bool   # Propagated from model_config. When False, generators should
+                           # uppercase env names (via apply_env_case). When True, names are
+                           # kept as-is regardless of to_upper_case.
 ```
 
 ### FieldInfoModel
@@ -51,21 +58,37 @@ Represents individual setting fields:
 
 ```python
 class FieldInfoModel:
-    name: str  # Field name
-    types: list[str]  # Field types
-    default: str  # Default value
-    description: str  # Field description
-    examples: list[str]  # Example values
-    aliases: list[str]  # Environment variable aliases
-    deprecated: bool  # Deprecation status
+    name: str              # Python field name
+    types: list[str]       # Human-readable types (see Type Parsing table)
+    default: str | None    # Default value as JSON string; None = required
+    value: str | None      # Actual value from a settings instance (JSON)
+    description: str | None
+    examples: list[str]
+    aliases: list[str]     # Raw aliases (from validation_alias / alias)
+    env_names: list[str]   # Pre-computed env var names (prefix + alias, raw casing).
+                           # Primary name first. Empty when env_accessible=False.
+                           # Case normalization is the responsibility of generators
+                           # via apply_env_case(name, to_upper_case, case_sensitive).
+    deprecated: bool
+    env_accessible: bool   # False inside a child with no env_nested_delimiter.
+    is_env_only: bool      # True for synthetic JSON fields that represent a non-expandable
+                           # nested model. Structural generators (TOML, simple) skip these.
 ```
+
+#### Key properties
+
+| Property      | Description                                        |
+| ------------- | -------------------------------------------------- |
+| `full_name`   | Display name: `aliases[0]` if present, else `name` |
+| `is_required` | `True` when `default is None`                      |
+| `has_value`   | `True` when instance value differs from default    |
 
 ## Type Parsing
 
 The system automatically converts Python types to human-readable formats:
 
 | Python Type       | Parsed Format              |
-|-------------------|----------------------------|
+| ----------------- | -------------------------- |
 | str               | "string"                   |
 | int               | "integer"                  |
 | float             | "number"                   |
@@ -81,17 +104,21 @@ See how these types are used in different output formats in [Generators](Generat
 
 ### Environment Variables
 
-- Respects Pydantic's env_prefix setting
+- Respects Pydantic's `env_prefix` setting
 - Handles nested delimiters
 - Supports multiple aliases
-- Case conversion options
+- `env_names` stores raw (non-normalized) names; case normalization is applied by generators
+- `case_sensitive` (from `model_config`) is propagated to `SettingsInfoModel` so generators can decide whether to uppercase names
 
 ### Nested Settings
 
-- Recursive parsing of nested BaseSettings
-- Maintains hierarchy information
-- Proper prefix handling
-- Documentation inheritance
+- Nested `BaseModel`/`BaseSettings` always appear in `child_settings` (for structural generators\*)
+- When `env_nested_delimiter` is set: child fields get proper `env_names`; `env_accessible=True`
+- When `env_nested_delimiter` is **not** set: child has `env_accessible=False`; fields have `env_names=[]`;
+  a synthetic `is_env_only=True` JSON field is added to the parent's `fields` list for env generators
+- Child `BaseSettings` never overrides the parent's `nested_delimiter`
+
+> \* "Structural generator" is an _unofficial_ shorthand for generators that follow the Python object hierarchy (TOML, simple). See [Generators](Generators#generator-categories) for details.
 
 ### Documentation
 
@@ -116,9 +143,9 @@ from your_app.settings import AppSettings
 # Parse settings model
 settings_info = SettingsInfoModel.from_settings_model(
     AppSettings,
-    global_settings=None,  # Optional PSESettings instance
-    prefix="APP_",        # Optional prefix override
-    nested_delimiter="_"  # Optional delimiter
+    global_settings=None,   # Optional PSESettings instance
+    # prefix/nested_delimiter/case_sensitive are read from model_config automatically;
+    # pass them explicitly only when you need to override.
 )
 
 # Access parsed information
