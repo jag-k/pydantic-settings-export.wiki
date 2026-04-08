@@ -65,6 +65,12 @@ uv tool install pydantic-settings-export
    pydantic-settings-export --generator markdown your_app.settings:AppSettings
    ```
 
+   > **Tip:** `pse` is a shorter alias for `pydantic-settings-export` and can be used interchangeably:
+   >
+   > ```bash
+   > pse your_app.settings:AppSettings
+   > ```
+
 ## Next Steps
 
 - Learn about [Configuration](Configuration) options

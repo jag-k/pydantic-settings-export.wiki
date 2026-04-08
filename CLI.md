@@ -2,6 +2,8 @@
 
 The command-line interface for pydantic-settings-export provides a powerful way to generate documentation from your settings models.
 
+The tool is available under two commands: `pydantic-settings-export` and the shorter alias **`pse`**. They are fully interchangeable.
+
 ## Quick Start
 
 ```bash
