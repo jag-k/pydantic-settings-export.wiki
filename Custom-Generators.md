@@ -1,261 +1,194 @@
 # Custom Generators
 
-This guide explains how to create and use custom generators in pydantic-settings-export.
-
-## Overview
-
-Custom generators allow you to:
-
-- Create new output formats
-- Customize existing formats
-- Add special processing
-- Integrate with other tools
-
-## Basic Structure
-
-Every generator needs:
-
-1. Configuration class
-2. Generator implementation
-3. Registration with the system
+Custom generators let you write a new output format while reusing the parser and configuration system.
 
 ## Generator Types
 
-There are two categories of generators. Understanding the difference is critical for correct output.
+### Env Generators
 
-### Env generators — `AbstractEnvGenerator`
+Use `AbstractEnvGenerator` and `BaseEnvGeneratorSettings` for env-variable-centric output.
 
-Inherit from `AbstractEnvGenerator` (which itself extends `AbstractGenerator`). Output is env-var–centric. Key rules:
+Rules:
 
-- Use `field.env_names[0]` (pre-computed, without case normalization) as the raw env var name.
-- Apply case normalization via `self.apply_env_case(name, to_upper_case=..., case_sensitive=settings_info.case_sensitive)` — inherited from `AbstractEnvGenerator`.
-- Config must inherit `BaseEnvGeneratorSettings`, which provides the shared `to_upper_case` option.
-- **Skip** `child_settings` where `child.env_accessible is False` — these children are not reachable via individual env vars. The parent's `fields` list already contains a synthetic `is_env_only=True` JSON field for them.
-- **Show** `is_env_only=True` fields (they represent the JSON env var for the whole nested model).
+- Use `field.env_names[0]` as the preferred raw env name.
+- Use `apply_env_case()` before displaying env names.
+- Show `is_env_only=True` fields because they represent nested settings as a single JSON env value.
+- Recurse only into children where `child.env_accessible` is true.
 
-### Structural generators _(unofficial term)_
+### Structural Generators
 
-> **Note:** "Structural generator" is an _unofficial_ shorthand — there is no `AbstractStructuredGenerator` base class. It simply describes generators that follow the Python object hierarchy rather than the flat env-var list.
+Use `AbstractGenerator` and `BaseGeneratorSettings` for output that follows the Python object hierarchy.
 
-Inherit directly from `AbstractGenerator`. Config inherits `BaseGeneratorSettings`. Key rules:
+Rules:
 
-- Always recurse into **all** `child_settings`, regardless of `env_accessible`.
-- **Skip** `is_env_only=True` fields — they are synthetic and would duplicate child_settings content.
+- Recurse into all `child_settings`.
+- Skip `is_env_only=True` fields to avoid duplicate nested output.
+- Use `format_types()` and `value_repr()` when rendering raw field metadata.
 
----
-
-### Minimal Example
-
-Below is a **structural** generator (follows object hierarchy, no env-var casing logic):
+## Minimal Structural Generator
 
 ```python
-from pathlib import Path
 from pydantic import Field
+
 from pydantic_settings_export.generators import AbstractGenerator
 from pydantic_settings_export.generators.abstract import BaseGeneratorSettings
-from pydantic_settings_export.models import SettingsInfoModel
+from pydantic_settings_export.models import SettingsInfoModel, format_types, value_repr
 
 
 class HTMLGeneratorSettings(BaseGeneratorSettings):
-    """Configuration for HTML generator."""
-    paths: list[Path] = Field(default_factory=list, description="Output file paths")
-    include_css: bool = Field(True, description="Include default CSS")
+    """Configuration for the HTML generator."""
+
+    include_css: bool = Field(True, description="Include default CSS.")
 
 
 class HTMLGenerator(AbstractGenerator[HTMLGeneratorSettings]):
-    """Generate HTML documentation (structural generator)."""
-    name = "html"  # Unique identifier
+    """Generate HTML documentation."""
+
+    name = "html"
     config = HTMLGeneratorSettings
 
     def generate_single(self, settings_info: SettingsInfoModel, level: int = 1) -> str:
-        result = ["<html><body>", f"<h{level}>{settings_info.name}</h{level}>"]
+        rows: list[str] = []
 
-        if settings_info.docs:
-            result.append(f"<p>{settings_info.docs}</p>")
-
-        result.append("<table>")
         for field in settings_info.fields:
-            # Structural generators skip synthetic JSON env fields
             if field.is_env_only:
                 continue
-            result.append(
-                f"<tr>"
+
+            types = " | ".join(format_types(field.types))
+            default = "required" if field.is_required else value_repr(field.default)
+            rows.append(
+                "<tr>"
                 f"<td>{field.name}</td>"
-                f"<td>{' | '.join(field.types)}</td>"
-                f"<td>{field.default or 'required'}</td>"
-                f"</tr>"
+                f"<td>{types}</td>"
+                f"<td>{default}</td>"
+                f"<td>{field.description or ''}</td>"
+                "</tr>"
             )
-        result.append("</table>")
 
-        # Recurse into ALL child_settings regardless of env_accessible
-        for child in settings_info.child_settings:
-            result.append(self.generate_single(child, level=level + 1))
-
-        result.append("</body></html>")
-        return "\n".join(result)
+        children = "\n".join(self.generate_single(child, level + 1) for child in settings_info.child_settings)
+        return (
+            f"<section><h{level}>{settings_info.name}</h{level}>"
+            f"<table>{''.join(rows)}</table>"
+            f"{children}</section>"
+        )
 ```
 
-See [Parsers](Parsers#settingsinfomodel) for field details.
+Because `HTMLGeneratorSettings` inherits `BaseGeneratorSettings`, it already supports `enabled`, `paths`, `settings`,
+and `extend_settings`.
 
-### Env Generator Example
-
-For **env generators** use `AbstractEnvGenerator` and `BaseEnvGeneratorSettings`. You get `to_upper_case` and `apply_env_case` for free:
+## Minimal Env Generator
 
 ```python
-from pathlib import Path
 from pydantic import Field
-from pydantic_settings_export.generators.abstract import (
-    AbstractEnvGenerator,
-    BaseEnvGeneratorSettings,
-)
-from pydantic_settings_export.models import FieldInfoModel, SettingsInfoModel
+
+from pydantic_settings_export.generators.abstract import AbstractEnvGenerator, BaseEnvGeneratorSettings
+from pydantic_settings_export.models import SettingsInfoModel, value_repr
 
 
 class ShellGeneratorSettings(BaseEnvGeneratorSettings):
-    """Config for shell export generator."""
-    paths: list[Path] = Field(default_factory=list)
-    export_keyword: str = Field("export", description="Shell keyword (export / set)")
+    """Configuration for shell export output."""
+
+    export_keyword: str = Field("export", description="Shell keyword.")
 
 
 class ShellGenerator(AbstractEnvGenerator[ShellGeneratorSettings]):
-    """Generates shell export statements: export KEY=value."""
+    """Generate shell export statements."""
+
     name = "shell"
     config = ShellGeneratorSettings
 
     def generate_single(self, settings_info: SettingsInfoModel, level: int = 1) -> str:
         lines: list[str] = []
         cfg = self.generator_config
+
         for field in settings_info.fields:
-            if field.is_env_only:
-                continue  # structural: skip synthetic JSON fields
             raw = field.env_names[0] if field.env_names else f"{settings_info.env_prefix}{field.name}"
             key = self.apply_env_case(raw, to_upper_case=cfg.to_upper_case, case_sensitive=settings_info.case_sensitive)
-            val = field.value or field.default or ""
-            lines.append(f"{cfg.export_keyword} {key}={val}")
+
+            if field.has_value:
+                value = value_repr(field.value)
+            elif field.is_required:
+                value = ""
+            else:
+                value = value_repr(field.default)
+
+            lines.append(f"{cfg.export_keyword} {key}={value}")
+
         for child in settings_info.child_settings:
-            if not child.env_accessible:
-                continue  # env generator: skip non-expandable children
-            lines.append(self.generate_single(child, level=level + 1))
-        return "\n".join(lines)
+            if child.env_accessible:
+                lines.append(self.generate_single(child, level + 1))
+
+        return "\n".join(line for line in lines if line)
 ```
 
-### Configuration Options
-
-Add flexible configuration (structural example):
+## Programmatic Usage
 
 ```python
 from pathlib import Path
-from typing import Literal
 
-from pydantic import Field
-from pydantic_settings_export.generators.abstract import BaseGeneratorSettings
+from pydantic_settings_export import Exporter, PSESettings
+from your_package.generators import HTMLGenerator, HTMLGeneratorSettings
+from your_package.settings import AppSettings
 
+pse_settings = PSESettings(project_dir=Path("."), root_dir=Path("."))
+generator = HTMLGenerator(
+    pse_settings,
+    HTMLGeneratorSettings(paths=[Path("docs/settings.html")], include_css=True),
+)
 
-class AdvancedGeneratorSettings(BaseGeneratorSettings):
-    paths: list[Path] = Field(default_factory=list)
-    template: str = Field(
-        "default.html",
-        description="HTML template to use"
-    )
-    css_framework: Literal["bootstrap", "tailwind", "none"] = "none"
-    minify: bool = False
+Exporter(pse_settings, [generator]).run_all(AppSettings)
 ```
 
-## Integration
+## CLI Help
 
-### Using Your Generator
+The CLI can import a custom generator to show its config model:
+
+```bash
+pydantic-settings-export --generator your_package.generators:HTMLGenerator -- --help-generators
+```
+
+Programmatic usage is the reliable path for running custom generators with custom configuration.
+
+## Common Errors
+
+### Name Conflict
 
 ```python
-from pydantic_settings_export import Exporter, PSESettings
-from your_package.generators import HTMLGenerator
+from pydantic_settings_export import AbstractGenerator
 
-pse_settings = PSESettings()
-exporter = Exporter(
-    pse_settings,
-    generators=[
-        HTMLGenerator(
-            pse_settings,
-            HTMLGenerator.config(
-                paths=["docs/settings.md.html"],
-                include_css=True
-            )
-        )
-    ]
-)
+
+class MarkdownGenerator(AbstractGenerator):
+    name = "markdown"
 ```
 
-### Configuration
+Generator names must be unique.
 
-```toml
-# pyproject.toml
-[tool.pydantic_settings_export.generators.html]
-paths = ["docs/settings.md.html"]
-include_css = true
-template = "custom.html"
+### Missing Config Class
+
+```python
+from pydantic_settings_export import AbstractGenerator
+
+
+class BadGenerator(AbstractGenerator):
+    name = "bad"
 ```
 
-## Best Practices
+Concrete generators must define `config`.
 
-1. **Naming**
-   - Use clear, unique generator names
-   - Follow naming conventions
-   - Document name conflicts
+### Wrong Config Base
 
-2. **Configuration**
-   - Provide sensible defaults
-   - Validate inputs
-   - Document options clearly
+```python
+from pydantic_settings_export.generators.abstract import AbstractEnvGenerator, BaseGeneratorSettings
 
-3. **Output**
-   - Handle all edge cases
-   - Escape special characters
-   - Format consistently
 
-4. **Testing**
-   - Test with various inputs
-   - Verify output format
-   - Check error handling
+class BrokenGenerator(AbstractEnvGenerator):
+    name = "broken"
+    config = BaseGeneratorSettings
+```
 
-## Common Issues
-
-1. **Name Conflicts**
-
-   ```python
-   from pydantic_settings_export import AbstractGenerator
-
-   # Already exists
-   class MarkdownGenerator(AbstractGenerator):
-       name = "markdown"  # Will raise ValueError because a generator with this name already exists
-       ...
-   ```
-
-2. **Missing Configuration**
-
-   ```python
-   from pydantic_settings_export import AbstractGenerator
-
-   # Incomplete
-   class BadGenerator(AbstractGenerator):
-       name = "bad"
-       # Missing config class! Will raise ValueError at class definition time.
-       ...
-   ```
-
-3. **Wrong config base for env generator**
-
-   ```python
-   from pydantic_settings_export.generators.abstract import (
-       AbstractEnvGenerator,
-       BaseGeneratorSettings,  # wrong — should be BaseEnvGeneratorSettings
-   )
-
-   class BrokenEnvGen(AbstractEnvGenerator):
-       name = "broken"
-       config = BaseGeneratorSettings  # Will raise ValueError at class definition time.
-       ...
-   ```
+Env generators must use a config class inheriting `BaseEnvGeneratorSettings`.
 
 ## Related Topics
 
-- [Generators Overview](Generators)
-- [Configuration](Configuration)
+- [Generators](Generators)
+- [Parsers](Parsers)

@@ -1,198 +1,176 @@
 # Generators
 
-This document describes all available generators and their configuration options in pydantic-settings-export.
+Generators turn parsed settings metadata into files. Built-in generators are configured with repeated TOML blocks under
+`[tool.pydantic_settings_export.generators]`.
 
-## Overview
+## Common Fields
 
-Generators are the core components responsible for creating documentation from your Pydantic settings. Each generator:
+Every generator block inherits these fields:
 
-- Has a unique name and purpose
-- Implements specific formatting rules
-- Handles nested settings gracefully
-- Supports custom configuration
-- Produces consistent output
+| Field             | Type         | Default | Purpose                                                                    |
+|-------------------|--------------|---------|----------------------------------------------------------------------------|
+| `enabled`         | `bool`       | `true`  | Disable one configured block without deleting it.                          |
+| `paths`           | `list[Path]` | `[]`    | Output files. Relative paths are resolved from `root_dir`.                 |
+| `settings`        | `list[str]`  | `[]`    | Replace global `default_settings` for this block.                          |
+| `extend_settings` | `list[str]`  | `[]`    | Add settings to global `default_settings`. Ignored when `settings` is set. |
 
-The generator system is extensible, allowing you to create custom generators for your specific needs.
+Example:
+
+```toml
+[tool.pydantic_settings_export]
+default_settings = ["app.settings:AppSettings"]
+
+[[tool.pydantic_settings_export.generators.markdown]]
+paths = ["docs/app-settings.md"]
+
+[[tool.pydantic_settings_export.generators.markdown]]
+paths = ["docs/worker-settings.md"]
+settings = ["app.worker:WorkerSettings"]
+
+[[tool.pydantic_settings_export.generators.dotenv]]
+paths = [".env.example"]
+extend_settings = ["app.worker:WorkerSettings"]
+```
 
 ## Generator Categories
 
-Generators fall into two categories based on what they output.
-
 ### Env Generators
 
-`MarkdownGenerator` and `DotEnvGenerator` are **env generators** — they inherit from `AbstractEnvGenerator` and output env-variable-centric documentation. They share common behaviour:
+`markdown` and `dotenv` output environment-variable-centric documentation. They:
 
-- Use `field.env_names` as the authoritative env var name (pre-computed, without case normalization).
-- Apply case via `apply_env_case()` based on their `to_upper_case` config option and the settings model's `case_sensitive` flag.
-- Skip `child_settings` where `child.env_accessible is False`; instead show the synthetic `is_env_only=True` JSON field in the parent's `fields`.
+- use `field.env_names` as the source for env var names;
+- apply `to_upper_case` unless the settings model has `case_sensitive=True`;
+- skip non-env-expandable child settings and represent them as one JSON env field.
 
-### Structural Generators _(unofficial term)_
+### Structural Generators
 
-> **Note:** "Structural generator" is an _unofficial_ shorthand — there is no `AbstractStructuredGenerator` base class in the codebase. It simply refers to generators that follow the Python object hierarchy rather than the flat env-var list.
+`simple` and `toml` follow the Python object hierarchy. They:
 
-`SimpleGenerator` and `TomlGenerator` (and any future YAML/JSON generators) are structural generators. They:
+- recurse into all nested settings;
+- skip synthetic `is_env_only=True` fields that exist only for env generators.
 
-- Always recurse into **all** `child_settings`, regardless of `env_accessible`.
-- Skip `is_env_only=True` fields (synthetic JSON env fields would duplicate child content).
+"Structural generator" is documentation shorthand, not a separate base class.
 
-## Common Configuration Fields
+## Markdown
 
-Every generator block inherits these fields from `BaseGeneratorSettings`:
+Keyword: `markdown`
 
-| Field             | Type           | Default | Description                                                                      |
-| ----------------- | -------------- | ------- | -------------------------------------------------------------------------------- |
-| `paths`           | `list[Path]`   | `[]`    | Output file paths (relative to `root_dir` or absolute).                          |
-| `enabled`         | `boolean`      | `true`  | Enable or disable this generator block entirely.                                 |
-| `settings`        | `list[string]` | `[]`    | **Override** `default_settings` for this block — only these are exported.        |
-| `extend_settings` | `list[string]` | `[]`    | **Append** to `default_settings` for this block. Ignored when `settings` is set. |
-
-See [Per-Generator Settings](Configuration#per-generator-settings) for full details and examples.
-
-## Available Generators
-
-### Markdown Generator _(env generator)_
-
-The Markdown generator creates formatted documentation with tables and sections.
-
-**Keyword**: `markdown`  
-**Class**: `MarkdownGenerator` or `pydantic_settings_export.generators.MarkdownGenerator`
-
-#### Features
-
-- Customizable table headers
-- Support for nested settings
-- Environment variable prefixes
-- Optional region-based content insertion
-- Markdown formatting with headers and sections
-
-#### Configuration
+Creates Markdown tables with env names, types, defaults, descriptions, and examples.
 
 ```toml
 [[tool.pydantic_settings_export.generators.markdown]]
-# Output file paths
-paths = [
-    "docs/settings.md",
-    "wiki/configuration"
-]
-
-# Document formatting
-table_headers = ["Name", "Type", "Default", "Description"]  # Optional headers
-table_only = false     # Generate full documentation with headers
-file_prefix = "# Application Settings\n\n"  # Optional prefix text
-
-# Case options (env generator behaviour)
-to_upper_case = true   # Uppercase env var names in output.
-                       # Ignored when settings model has case_sensitive = true.
-region = false         # Region for content insertion (requires 'regions' extra)
+paths = ["docs/settings.md"]
+file_prefix = "# Application Settings\n\n"
+table_headers = ["Name", "Type", "Default", "Description", "Example"]
+table_only = false
+to_upper_case = true
 ```
 
-### DotEnv Generator _(env generator)_
+Use region replacement to update a named region in an existing Markdown file:
 
-The DotEnv generator creates `.env` example files with environment variables.
+```toml
+[[tool.pydantic_settings_export.generators.markdown]]
+paths = ["README.md"]
+region = "settings"
+table_only = true
+```
 
-**Keyword**: `dotenv`  
-**Class**: `DotEnvGenerator` or `pydantic_settings_export.generators.DotEnvGenerator`
+`region` requires the `regions` extra:
 
-#### Features
+```bash
+pip install "pydantic-settings-export[regions]"
+```
 
-- Multiple export modes
-- Optional grouping by settings class
-- Example value inclusion
-- Support for aliases
-- Comment-based documentation
+Options:
 
-#### Configuration
+| Field           | Default               | Purpose                                                                |
+|-----------------|-----------------------|------------------------------------------------------------------------|
+| `file_prefix`   | configuration heading | Text placed before generated Markdown.                                 |
+| `table_headers` | all columns           | Reorder or remove `Name`, `Type`, `Default`, `Description`, `Example`. |
+| `table_only`    | `false`               | Generate one combined table instead of per-settings sections.          |
+| `region`        | `false`               | Replace a named region in an existing file.                            |
+| `to_upper_case` | `true`                | Uppercase env names unless `case_sensitive=True`.                      |
+
+## dotenv
+
+Keyword: `dotenv`
+
+Creates `.env.example` style files. Required variables are emitted as empty assignments; variables with defaults are
+commented with their default values.
 
 ```toml
 [[tool.pydantic_settings_export.generators.dotenv]]
-# Output file paths
-paths = [
-    ".env.example",
-    ".env.sample"
-]
-
-# Generation options
-split_by_group = true   # Group variables by settings class
-add_examples = true     # Include example values
-mode = "all"           # Export mode: "all", "only-optional", or "only-required"
-to_upper_case = true    # Uppercase env var names in output.
-                        # Ignored when settings model has case_sensitive = true.
+paths = [".env.example"]
+mode = "all"
+split_by_group = true
+add_examples = true
+to_upper_case = true
 ```
 
-### Simple Generator _(structural)_
+Options:
 
-The Simple generator creates plain text documentation with basic formatting.
+| Field            | Default | Purpose                                               |
+|------------------|---------|-------------------------------------------------------|
+| `mode`           | `"all"` | Use `"all"`, `"only-optional"`, or `"only-required"`. |
+| `split_by_group` | `true`  | Add section headers for settings classes.             |
+| `add_examples`   | `true`  | Add `Field(examples=...)` values as inline comments.  |
+| `to_upper_case`  | `true`  | Uppercase env names unless `case_sensitive=True`.     |
 
-**Keyword**: `simple`  
-**Class**: `SimpleGenerator` or `pydantic_settings_export.generators.SimpleGenerator`
+## Simple
 
-#### Features
+Keyword: `simple`
 
-- Basic text formatting
-- Section headers with underlines
-- Field descriptions
-- Default values
-- Example inclusion
-
-#### Configuration
+Creates compact plain text documentation.
 
 ```toml
 [[tool.pydantic_settings_export.generators.simple]]
-# Output file paths
-paths = [
-    "docs/simple-settings.txt"
-]
-
-# The Simple generator has minimal configuration
-enabled = true  # Enable/disable generation
+paths = ["docs/settings.txt"]
 ```
 
-### TOML Generator _(structural)_
+The simple generator only uses the common generator fields.
 
-The TOML generator creates TOML configuration examples with comments and type information.
+## TOML
 
-**Keyword**: `toml`  
-**Class**: `TomlGenerator` or `pydantic_settings_export.generators.TomlGenerator`
+Keyword: `toml`
 
-#### Features
+Requires the `toml` extra:
 
-- Commented-out default values
-- Type annotations in comments
-- Field descriptions as comments
-- Optional prefix for custom sections (e.g. `pyproject.toml`)
+```bash
+pip install "pydantic-settings-export[toml]"
+```
 
-#### Configuration
+Creates structured TOML examples with comments.
 
 ```toml
 [[tool.pydantic_settings_export.generators.toml]]
 paths = ["config.example.toml"]
-comment_defaults = true  # Comment out fields that have default values
-show_header = true        # Include section header comments
-show_types = true         # Include type annotations in comments
-show_description = true   # Include field descriptions in comments
+mode = "all"
+comment_defaults = true
+show_header = true
+show_types = true
+show_description = true
+show_default = true
+show_examples = true
+section_depth = 2
+prefix = "tool.my_app"
 ```
 
-## Best Practices
+Options:
 
-1. **File Organization**
-   - Use consistent file paths
-   - Group related settings files
-   - Use descriptive file names
-
-2. **Configuration**
-   - Keep configuration in pyproject.toml
-   - Use environment variables for sensitive values
-   - Document generator options
-
-3. **Generation**
-   - Test output with different settings types
-   - Validate generated documentation
-   - Keep formatting consistent
-
-For common issues and solutions, see [Troubleshooting](Troubleshooting).
+| Field              | Default | Purpose                                                                 |
+|--------------------|---------|-------------------------------------------------------------------------|
+| `mode`             | `"all"` | Use `"all"`, `"only-optional"`, or `"only-required"`.                   |
+| `comment_defaults` | `true`  | Comment out fields with defaults. Required fields are always commented. |
+| `show_header`      | `true`  | Include settings class name and docstring comments.                     |
+| `show_types`       | `true`  | Include type comments.                                                  |
+| `show_description` | `true`  | Include field descriptions.                                             |
+| `show_default`     | `true`  | Include default comments.                                               |
+| `show_examples`    | `true`  | Include example comments.                                               |
+| `section_depth`    | `null`  | Control when nested settings become TOML sections vs dotted keys.       |
+| `prefix`           | `null`  | Put generated keys under a dotted prefix such as `tool.my_app`.         |
 
 ## Related Topics
 
-- [Custom Generators](Custom-Generators)
 - [Configuration](Configuration)
+- [Custom Generators](Custom-Generators)
 - [Parsers](Parsers)

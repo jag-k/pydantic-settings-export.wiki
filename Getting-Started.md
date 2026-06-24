@@ -1,97 +1,118 @@
 # Getting Started
 
-This guide will help you get up and running with pydantic-settings-export quickly.
+This guide shows the smallest useful setup: one settings model, one Markdown file, and one `.env.example`.
 
-## Installation
-
-Choose your preferred installation method:
+## Install
 
 ```bash
-# Using pip
 pip install pydantic-settings-export
+```
 
-# Using pipx (recommended for CLI usage)
+Optional extras:
+
+```bash
+pip install "pydantic-settings-export[toml]"
+pip install "pydantic-settings-export[email,regions,toml]"
+```
+
+For CLI-only usage:
+
+```bash
 pipx install pydantic-settings-export
-
-# Using uv
 uv tool install pydantic-settings-export
 ```
 
-## Basic Usage
+## Create a Settings Model
 
-1. **Create Your Settings Model**
+Use `BaseSettings` from `pydantic_settings`, not from `pydantic`.
 
-   ```python
-   from pydantic import BaseSettings
+```python
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-   class AppSettings(BaseSettings):
-       """Application settings."""
 
-       debug: bool = False
-       api_key: str
-       port: int = 8000
+class AppSettings(BaseSettings):
+    """Application configuration."""
 
-       class Config:
-           env_prefix = "APP_"
-   ```
+    model_config = SettingsConfigDict(env_prefix="APP_")
 
-2. **Configure Output**
+    debug: bool = Field(False, description="Enable debug mode.")
+    api_key: str = Field(..., description="API key used by the application.")
+    port: int = Field(8000, description="HTTP port.")
+```
 
-   Create or update your `pyproject.toml`:
+## Configure Outputs
 
-   ```toml
-   # pyproject.toml
-   [tool.pydantic_settings_export]
-   project_dir = "."
-   default_settings = ["your_app.settings:AppSettings"]
+Add exporter configuration to `pyproject.toml`:
 
-   [[tool.pydantic_settings_export.generators.markdown]]
-   paths = ["docs/settings.md"]
+```toml
+[tool.pydantic_settings_export]
+project_dir = "."
+default_settings = ["your_app.settings:AppSettings"]
 
-   [[tool.pydantic_settings_export.generators.dotenv]]
-   paths = [".env.example"]
-   ```
+[[tool.pydantic_settings_export.generators.markdown]]
+paths = ["docs/settings.md"]
 
-3. **Generate Documentation**
+[[tool.pydantic_settings_export.generators.dotenv]]
+paths = [".env.example"]
+```
 
-   ```bash
-   # Import a specific class
-   pydantic-settings-export your_app.settings:AppSettings
+Run:
 
-   # Import an entire module (auto-discovers all BaseSettings subclasses)
-   pydantic-settings-export your_app.settings
+```bash
+pydantic-settings-export
+```
 
-   # Generate specific formats
-   pydantic-settings-export --generator markdown your_app.settings:AppSettings
-   ```
+The short alias is equivalent:
 
-   > **Tip:** `pse` is a shorter alias for `pydantic-settings-export` and can be used interchangeably:
-   >
-   > ```bash
-   > pse your_app.settings:AppSettings
-   > ```
+```bash
+pse
+```
+
+## Import Formats
+
+Pass a specific class or instance:
+
+```bash
+pydantic-settings-export your_app.settings:AppSettings
+```
+
+Pass a module and let the exporter discover all `BaseSettings` subclasses defined in that module:
+
+```bash
+pydantic-settings-export your_app.settings
+```
+
+Inspect selected generator configuration fields:
+
+```bash
+pydantic-settings-export --generator markdown dotenv -- --help-generators
+```
+
+To control which files are generated during a normal run, configure the corresponding generator blocks and `paths` in
+`pyproject.toml`.
+
+Load a `.env` file before importing settings:
+
+```bash
+pydantic-settings-export --env-file .env -- your_app.settings:AppSettings
+```
+
+## When Imports Need Project Dependencies
+
+The CLI can add your project's virtual environment to `sys.path` before importing settings:
+
+```toml
+[tool.pydantic_settings_export]
+venv = "auto"
+```
+
+`"auto"` checks `./venv`, `./.venv`, uv, then Poetry. You can also set `venv = "uv"`, `venv = "poetry"`, an
+explicit path such as `".venv"`, or `null` to disable venv setup.
 
 ## Next Steps
 
-- Learn about [Configuration](Configuration) options
-- Explore available [Generators](Generators)
-- Check out [CLI Usage](CLI) for more commands
-- Read more about [Integration Guide](Integration-Guide) for CI/CD, pre-commit, and other tools
-
-## Common Issues
-
-1. **Import Errors**
-   - Ensure your Python path includes your modules
-   - Check the import string format: `module:ClassName` for a specific class or bare `module` for auto-discovery
-   - Verify file paths
-
-2. **Configuration Issues**
-   - Validate pyproject.toml syntax
-   - Check file permissions
-   - Verify directory structure
-
-## Getting Help
-
-- Check [Troubleshooting](Troubleshooting) guide
-- Search for [existing issues](https://github.com/jag-k/pydantic-settings-export/issues)
-- Start a [discussion](https://github.com/jag-k/pydantic-settings-export/discussions)
+- [CLI](CLI) for command options and runtime output.
+- [Generators](Generators) for output-specific configuration.
+- [Integration Guide](Integration-Guide) for pre-commit and CI.
+- [Troubleshooting](Troubleshooting) for common import and configuration problems.

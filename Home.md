@@ -1,39 +1,38 @@
-# pydantic-settings-export Documentation
+# pydantic-settings-export Wiki
 
-Welcome to the pydantic-settings-export documentation! This tool helps you automatically generate documentation from your Pydantic settings.
+`pydantic-settings-export` generates documentation and example configuration files from `pydantic-settings`
+`BaseSettings` models.
 
-## Quick Start
+Use it when you want the configuration contract in code to stay in sync with:
 
-- 📖 [Getting Started](Getting-Started) - Installation and basic usage
-- 🔧 [Configuration](Configuration) - Configure the tool
-- 📋 [CLI Usage](CLI) - Command-line interface
+- Markdown documentation
+- `.env.example` files
+- TOML example config files
+- plain text output for custom workflows
 
-## Core Features
+## Start Here
 
-🔄 **Documentation Generation**
-- [Parsers](Parsers) - How settings are processed
-- [Generators](Generators) - Available output formats
-- [Custom Generators](Custom-Generators) - Create your own formats
+- [Getting Started](Getting-Started) - install, configure, and run the exporter.
+- [CLI](CLI) - command syntax, options, runtime output, and import formats.
+- [Generators](Generators) - built-in output formats and generator options.
+- [Configuration](Configuration) - generated reference for global CLI settings.
 
-🛠 **Integration**
-- [Integration Guide](Integration-Guide) - CI/CD and tools
-- [Troubleshooting](Troubleshooting) - Common issues and solutions
+## Deeper References
 
-## Examples
+- [Parsers](Parsers) - how settings models become `SettingsInfoModel` and `FieldInfoModel`.
+- [Custom Generators](Custom-Generators) - implement your own generator.
+- [Integration Guide](Integration-Guide) - pre-commit, CI, IDE, Makefile, and Docker examples.
+- [Troubleshooting](Troubleshooting) - common import, venv, config, and output issues.
 
-Check our [Getting Started](Getting-Started) guide for basic examples or dive into specific topics:
+## Common Workflow
 
-1. [Basic Configuration](Configuration#basic-usage)
-2. [Custom Generators](Custom-Generators#examples)
-3. [CI/CD Setup](Integration-Guide#github-actions)
-
-## Contributing
-
-We welcome contributions! See our [Contributing Guide](Contributing) for details.
+1. Add `default_settings` and generator blocks to `pyproject.toml`.
+2. Run `pydantic-settings-export` or `pse`.
+3. Commit the generated files with the settings change.
+4. Add the pre-commit hook or CI check if the generated files must stay current.
 
 ## Support
 
-Need help? Check out:
-
 - [Issue Tracker](https://github.com/jag-k/pydantic-settings-export/issues)
 - [Discussions](https://github.com/jag-k/pydantic-settings-export/discussions)
+- [PyPI](https://pypi.org/project/pydantic-settings-export/)

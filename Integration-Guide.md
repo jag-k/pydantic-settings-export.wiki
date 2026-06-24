@@ -1,93 +1,121 @@
 # Integration Guide
 
-This guide explains how to integrate pydantic-settings-export with various tools and workflows.
+This page covers ways to keep generated configuration docs current outside a manual CLI run.
 
 ## pre-commit Hook
 
-The most common integration is using pydantic-settings-export as a pre-commit hook:
+Use the published hook from this repository:
 
 ```yaml
-# .pre-commit-config.yaml
 repos:
-  - repo: local
+  - repo: https://github.com/jag-k/pydantic-settings-export
+    rev: v1.0.0
     hooks:
       - id: pydantic-settings-export
-        name: pydantic-settings-export
-        entry: pydantic-settings-export
-        language: python
-        files: \.py$
-        pass_filenames: false
+        files: ^app/settings\.py$
         additional_dependencies:
-          - pydantic-settings-export[email,regions]
+          - pydantic-settings-export[email,regions,toml]
 ```
 
-This will automatically update your documentation when settings files change.
+When settings imports depend on your project environment, configure venv discovery:
+
+```toml
+[tool.pydantic_settings_export]
+venv = "auto"
+```
+
+`"auto"` checks `./venv`, `./.venv`, uv, then Poetry.
+
+### Local Hook for This Repository
+
+This repository uses `prek.toml` and runs the exporter through uv:
+
+```toml
+[[repos]]
+repo = "local"
+hooks = [
+    {
+        id = "pydantic-settings-export",
+        name = "pydantic-settings-export",
+        entry = "uv",
+        args = [
+            "run",
+            "pydantic-settings-export"
+        ],
+        language = "unsupported",
+        files = '\.py$',
+        pass_filenames = false,
+        verbose = true
+    }
+]
+```
 
 ## GitHub Actions
 
-Automatically update documentation in CI/CD:
+Fail CI if generated files are stale:
 
 ```yaml
-name: Update Settings Documentation
+name: Settings docs
 on:
+  pull_request:
   push:
-    paths: ['**/settings.py']
+    branches: [main]
+
 jobs:
-  docs:
+  settings-docs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-      - run: pip install pydantic-settings-export
-      - run: pydantic-settings-export --generator markdown
-      - uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "docs: Update settings documentation"
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-extras --dev
+      - run: uv run pydantic-settings-export
+      - run: git diff --exit-code
 ```
 
-For available CLI options, see [CLI Documentation](CLI#command-options).
+Commit generated files automatically only if that matches your repository policy.
 
 ## Build Systems
+
+### uv
+
+```bash
+uv add --dev "pydantic-settings-export[email,regions,toml]"
+uv run pydantic-settings-export
+```
+
+### pip
+
+```txt
+# requirements-dev.txt
+pydantic-settings-export[email,regions,toml]
+```
+
+```bash
+python -m pip install -r requirements-dev.txt
+pydantic-settings-export
+```
 
 ### Poetry
 
 ```toml
-[tool.poetry.dependencies]
-pydantic-settings-export = "^1.0.0"
-# OR
 [tool.poetry.group.dev.dependencies]
-pydantic-settings-export = {version = "^1.0.0", extras = ["email", "regions"]}
+pydantic-settings-export = { version = "^1.0.0", extras = ["email", "regions", "toml"] }
 ```
 
-### Pip/Requirements
-
-```txt
-# requirements.txt
-pydantic-settings-export>=1.0.0
-
-# requirements-dev.txt
-pydantic-settings-export[email,regions]>=1.0.0
-```
-
-## IDE Integration
+## IDE Tasks
 
 ### VS Code
-
-Add tasks to `.vscode/tasks.json`:
 
 ```json
 {
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Update Settings Documentation",
+      "label": "Update settings docs",
       "type": "shell",
       "command": "pydantic-settings-export",
-      "args": ["--generator", "markdown"],
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      }
+      "group": "build",
+      "problemMatcher": []
     }
   ]
 }
@@ -95,44 +123,36 @@ Add tasks to `.vscode/tasks.json`:
 
 ### PyCharm
 
-Add an External Tool:
-1. Go to Settings → Tools → External Tools
-2. Add New Tool:
-   - Name: Update Settings Docs
-   - Program: `pydantic-settings-export`
-   - Arguments: `--generator markdown`
-   - Working Directory: `$ProjectFileDir$`
+Create an External Tool:
 
-## Makefile Integration
+- Program: `pydantic-settings-export`
+- Arguments: empty, or a settings import string such as `app.settings:Settings`
+- Working directory: `$ProjectFileDir$`
+
+## Makefile
 
 ```makefile
-.PHONY: docs check-docs
+.PHONY: settings-docs check-settings-docs
 
-docs:
-	pydantic-settings-export --generator markdown --generator dotenv
+settings-docs:
+	pydantic-settings-export
 
-check-docs: docs
-	git diff --exit-code docs/ .env.example
-
+check-settings-docs: settings-docs
+	git diff --exit-code
 ```
 
-## Docker Integration
+## Docker
 
 ```dockerfile
-# Development stage
-FROM python:3.11-slim as dev
-RUN pip install pydantic-settings-export[email,regions]
-COPY . /app
+FROM python:3.12-slim AS docs
 WORKDIR /app
-CMD ["pydantic-settings-export"]
-
-# Production stage
-FROM python:3.11-slim
-COPY --from=dev /app/docs /app/docs
-COPY --from=dev /app/.env.example /app/.env.example
+COPY . .
+RUN pip install "pydantic-settings-export[email,regions,toml]"
+RUN pydantic-settings-export
 ```
 
 ## Related Topics
 
-- [CLI Documentation](CLI)
+- [CLI](CLI)
 - [Configuration](Configuration)
+- [Troubleshooting](Troubleshooting)
